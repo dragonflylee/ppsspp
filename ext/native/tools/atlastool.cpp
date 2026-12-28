@@ -230,7 +230,7 @@ void RasterizeFonts(const FontReferenceList &fontRefs, vector<CharRange> &ranges
 			if (!foundMatch || filtered || 0 != FT_Load_Char(font, kar, FT_LOAD_RENDER | FT_LOAD_MONOCHROME)) {
 				Image img;
 				img.resize(1, 1);
-				Data dat;
+				Data dat{};
 
 				dat.id = global_id++;
 
@@ -238,6 +238,8 @@ void RasterizeFonts(const FontReferenceList &fontRefs, vector<CharRange> &ranges
 				dat.sy = 0;
 				dat.ex = 0;
 				dat.ey = 0;
+				dat.w = 0;
+				dat.h = 0;
 				dat.ox = 0;
 				dat.oy = 0;
 				dat.wx = 0;
@@ -477,7 +479,10 @@ void GetLocales(const char *locales, std::vector<CharRange> &ranges)
 
 		case 'S':  // Select symbols
 			ranges.push_back(range(0x2007, 0x2007));  // Figure Space (digit-wide)
+			ranges.push_back(range(0x2014, 0x2014));  // Em dash (translations use it)
+			ranges.push_back(range(0x201C, 0x201D));  // Left and right double quotation marks
 			ranges.push_back(range(0x2020, 0x2021));  // Dagger and Double Dagger
+			ranges.push_back(range(0x2025, 0x2026));  // Two-dot and three-dot leader (U+2026 is the ellipsis in the translations)
 			ranges.push_back(range(0x20AC, 0x20AC));  // Euro sign
 			ranges.push_back(range(0x2116, 0x2116));  // "No." symbol
 			ranges.push_back(range(0x2120, 0x2122));  // "SM", "TEL" and "TM" symbols
@@ -491,6 +496,7 @@ void GetLocales(const char *locales, std::vector<CharRange> &ranges)
 			// ranges.push_back(range(0x23E9, 0x23EF));  // UI and Media Control symbols 1
 			// ranges.push_back(range(0x23F4, 0x23FA));  // UI and Media Control symbols 2
 			ranges.push_back(range(0x2610, 0x2612));  // Ballot boxes
+			ranges.push_back(range(0x266A, 0x266A));  // Musical note (the Note button in the translations)
 			ranges.push_back(range(0x26A0, 0x26A1));  // Warning and High Voltage signs
 			ranges.push_back(range(0x32CF, 0x32CF));  // "LTD" symbol
 			ranges.push_back(range(0x33C7, 0x33C7));  // "Co." symbol
