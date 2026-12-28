@@ -25,6 +25,10 @@
 #include "Common/Data/Encoding/Utf8.h"
 #include "Common/StringUtils.h"
 
+#if PPSSPP_PLATFORM(SWITCH)
+#include <switch.h>
+#endif
+
 AttachDetachFunc g_attach;
 AttachDetachFunc g_detach;
 
@@ -48,6 +52,147 @@ void DetachThreadFromJNI() {
 void RegisterAttachDetach(AttachDetachFunc attach, AttachDetachFunc detach) {
 	g_attach = attach;
 	g_detach = detach;
+}
+
+#if PPSSPP_PLATFORM(SWITCH)
+static uint32_t SwitchProcessCoreMask() {
+	uint64_t coreMask = 0;
+	if (R_SUCCEEDED(svcGetInfo(&coreMask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) && coreMask) {
+		return (uint32_t)coreMask;
+	}
+	return 1;
+}
+
+static int SwitchCoreAt(uint32_t mask, int index) {
+	int lastCore = __builtin_ctz(mask);
+	for (int core = 0; core < 32; ++core) {
+		if ((mask & (1U << core)) == 0) {
+			continue;
+		}
+		lastCore = core;
+		if (index-- == 0) {
+			return core;
+		}
+	}
+	return lastCore;
+}
+
+static uint32_t SwitchThreeCoreMask(uint32_t processMask) {
+	uint32_t mask = 0;
+	for (int core = 0; core < 32 && __builtin_popcount(mask) < 3; ++core) {
+		if (processMask & (1U << core)) {
+			mask |= 1U << core;
+		}
+	}
+	return mask;
+}
+
+#if defined(__SWITCH2__)
+// The lowest priority the process may use: kaiHEN's host title refuses the Switch's 63.
+static int SwitchLowestPriority() {
+	static const int lowest = [] {
+		uint64_t mask = 0;
+		if (R_SUCCEEDED(svcGetInfo(&mask, InfoType_PriorityMask, CUR_PROCESS_HANDLE, 0)) && mask)
+			return 63 - __builtin_clzll(mask);
+		return 63;
+	}();
+	return lowest;
+}
+#endif
+#endif
+
+void SetCurrentThreadAffinity(ThreadAffinityRole role) {
+#if PPSSPP_PLATFORM(SWITCH)
+#if defined(__SWITCH2__)
+	// Switch 2: emulation, rendering, shader compilation and audio/events get a core each; the rest share the others.
+	const uint32_t processMask = SwitchProcessCoreMask();
+	const int emulationCore = SwitchCoreAt(processMask, 0);
+	const int renderCore = SwitchCoreAt(processMask, 1);
+	const int shaderCore = SwitchCoreAt(processMask, 2);
+	const int audioCore = SwitchCoreAt(processMask, 3);
+	uint32_t workerMask = processMask & ~((1U << emulationCore) | (1U << renderCore) | (1U << shaderCore) | (1U << audioCore));
+	if (!workerMask) {
+		workerMask = 1U << shaderCore;
+	}
+	const int workerCore = __builtin_ctz(workerMask);
+#else
+	const uint32_t processMask = SwitchThreeCoreMask(SwitchProcessCoreMask());
+	const int emulationCore = SwitchCoreAt(processMask, 0);
+	const int renderCore = SwitchCoreAt(processMask, 1);
+	const int workerCore = SwitchCoreAt(processMask, 2);
+	const int shaderCore = workerCore, audioCore = workerCore;
+	const uint32_t workerMask = 1U << workerCore;
+#endif
+
+	int idealCore = -1;
+	uint32_t affinityMask = processMask;
+	int priority = -1;
+
+	switch (role) {
+	case ThreadAffinityRole::PROCESS:
+		break;
+	case ThreadAffinityRole::EVENT:
+		idealCore = audioCore;
+		affinityMask = 1U << audioCore;
+		priority = 47;
+		break;
+	case ThreadAffinityRole::EMULATION:
+		idealCore = emulationCore;
+		affinityMask = 1U << emulationCore;
+		break;
+	case ThreadAffinityRole::RENDER:
+		idealCore = renderCore;
+		affinityMask = 1U << renderCore;
+		break;
+	case ThreadAffinityRole::SHADER_COMPILER:
+		idealCore = shaderCore;
+		affinityMask = 1U << shaderCore;
+		break;
+	case ThreadAffinityRole::PRESENT:
+		idealCore = renderCore;
+		affinityMask = 1U << renderCore;
+		priority = 45;
+		break;
+	case ThreadAffinityRole::AUDIO:
+		idealCore = audioCore;
+		affinityMask = 1U << audioCore;
+		priority = 40;
+		break;
+	case ThreadAffinityRole::COMPUTE:
+	case ThreadAffinityRole::IO:
+	case ThreadAffinityRole::BACKGROUND:
+		idealCore = workerCore;
+		affinityMask = workerMask;
+		priority = 63;
+		break;
+	case ThreadAffinityRole::RENDER_CORE_COMPUTE:
+		idealCore = renderCore;
+		affinityMask = 1U << renderCore;
+		priority = 63;
+		break;
+	}
+
+	if (!affinityMask) {
+		affinityMask = processMask;
+		idealCore = -1;
+	}
+	if (R_FAILED(svcSetThreadCoreMask(CUR_THREAD_HANDLE, idealCore, affinityMask))) {
+		svcSetThreadCoreMask(CUR_THREAD_HANDLE, -1, processMask);
+		return;
+	}
+	if (priority >= 0) {
+#if defined(__SWITCH2__)
+		priority = priority > SwitchLowestPriority() ? SwitchLowestPriority() : priority;
+#endif
+		svcSetThreadPriority(CUR_THREAD_HANDLE, priority);
+	}
+#else
+	(void)role;
+#endif
+}
+
+void SetCurrentThreadToProcessAffinity() {
+	SetCurrentThreadAffinity(ThreadAffinityRole::PROCESS);
 }
 
 #if (PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(LINUX)) && !defined(_GNU_SOURCE)

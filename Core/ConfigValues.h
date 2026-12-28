@@ -150,6 +150,8 @@ enum class GPUBackend {
 	DIRECT3D11 = 2,
 	VULKAN = 3,
 	METAL = 4,
+	ZINK = 5,
+	DEKO3D = 6,
 };
 
 // What an external display (a TV) shows, where the platform lets us choose. See docs/multi-swapchain.md.

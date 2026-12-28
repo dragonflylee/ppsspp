@@ -194,6 +194,24 @@ option(SIMULATOR "Set to ON when targeting an x86 simulator of an ARM platform" 
 option(LIBRETRO "Set to ON to generate the libretro target" OFF)
 # :: Options
 option(USE_LIBNX "Set to ON to build for Switch(libnx)" OFF)
+# Nintendo Switch 2: the USE_LIBNX build with libounce's toolchain, drako3d and uam2rt.
+if(USE_LIBNX AND NINTENDO_SWITCH2)
+	set(PPSSPP_SWITCH2 ON)
+	message(STATUS "Building for Nintendo Switch 2 (libounce, drako3d, uam2rt)")
+	add_compile_definitions(PPSSPP_SWITCH2 NO_MMAP MASKED_PSP_MEMORY)
+	# The Switch 2 Mesa SDK prefix (with uam2rt): its libEGL.a and libvulkan.a are linker scripts that name the archives
+	# beside them. The Switch portlibs that only use the C library (zstd, expat, zlib...) come after.
+	set(SWITCH2_MESA_PREFIX "" CACHE PATH "portlibs/switch2 of mesa-26.3.1-switch2-horizon-sdk.zip, with uam2rt")
+	if(SWITCH2_MESA_PREFIX)
+		link_directories(BEFORE "${SWITCH2_MESA_PREFIX}/lib")
+	endif()
+	link_directories("${DEVKITPRO}/portlibs/switch/lib")
+	# nx2_platform.c and the link wraps it needs (see nx2_platform.h).
+	add_link_options("-Wl,--wrap=hidInitializeKeyboard" "-Wl,--wrap=hidInitializeMouse"
+		"-Wl,--wrap=hidInitializeTouchScreen" "-Wl,--wrap=__syscall_thread_create" "-Wl,--wrap=smGetServiceWrapper")
+else()
+	set(PPSSPP_SWITCH2 OFF)
+endif()
 option(USE_FFMPEG "Build with FFMPEG support" ON)
 option(USE_DISCORD "Build with Discord support" ON)
 option(USE_MINIUPNPC "Build with miniUPnPc support" ON)
@@ -1090,6 +1108,10 @@ else()
 
 	if(USING_EGL AND NOT APPLE)
 		list(APPEND targetExtraLibs pthread)
+	endif()
+	if(USE_LIBNX AND PPSSPP_SWITCH2)
+		# kaiHEN's JIT provider (libounce's jit* functions reference it weakly).
+		list(APPEND targetExtraLibs kaihen)
 	endif()
 endif()
 

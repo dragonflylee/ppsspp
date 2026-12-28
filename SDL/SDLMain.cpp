@@ -46,6 +46,7 @@ SDLJoystick *joystick = NULL;
 #include "NKCodeFromSDL.h"
 #include "Common/Math/math_util.h"
 #include "Common/GPU/OpenGL/GLRenderManager.h"
+#include "Common/GPU/Deko3D/DekoContext.h"
 #include "Common/Profiler/Profiler.h"
 #include "Common/Log/LogManager.h"
 
@@ -2333,6 +2334,11 @@ int main(int argc, char *argv[]) {
 	case GPUBackend::OPENGL:
 		fallbackGPUBackend = (int)GPUBackend::VULKAN;
 		break;
+#if PPSSPP_PLATFORM(SWITCH)
+	case GPUBackend::DEKO3D:
+		// deko3d is the Switch's native path; no fallback to GL/Vulkan here.
+		break;
+#endif
 #if PPSSPP_PLATFORM(MAC)
 	case GPUBackend::METAL:
 		fallbackGPUBackend = vulkanMayBeAvailable ? (int)GPUBackend::VULKAN : (int)GPUBackend::OPENGL;
@@ -2349,6 +2355,19 @@ int main(int argc, char *argv[]) {
 	WindowDesc windowDesc;
 	auto initializeBackend = [&](GPUBackend backend, GraphicsContext **graphicsContext, std::string *errorMessage) -> bool {
 		GraphicsContext *ctx = nullptr;
+		windowDesc = {};
+#if PPSSPP_PLATFORM(SWITCH)
+		if (!g_Config.IsBackendEnabled(backend)) {
+			*errorMessage = "The selected graphics backend is unavailable";
+			return false;
+		}
+#endif
+#if defined(__SWITCH2__)
+		if (backend != GPUBackend::DEKO3D) {
+			// (after the launcher's GL)
+			nx2MesaGpuRecover();
+		}
+#endif
 		if (backend == GPUBackend::OPENGL) {
 			SDL_GLContext glContext = nullptr;
 			window = CreateSDLGLWindowAndContext(x, y, w, h, mode, cmdLineOptions.force_gl_version, &glContext, errorMessage);
@@ -2377,6 +2396,28 @@ int main(int argc, char *argv[]) {
 			windowDesc.data1 = SDL_Metal_GetLayer(metalView);
 			windowDesc.data2 = (void *)window;
 			ctx = new MetalGraphicsContext();
+#endif
+#if PPSSPP_PLATFORM(SWITCH)
+		} else if (backend == GPUBackend::DEKO3D) {
+			SDL_PropertiesID properties = SDL_CreateProperties();
+			SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Initializing deko3d...");
+			SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w);
+			SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, h);
+			SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, mode | SDL_WINDOW_HIDDEN);
+			SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);
+			window = SDL_CreateWindowWithProperties(properties);
+			SDL_DestroyProperties(properties);
+			if (!window) {
+				*errorMessage = SDL_GetError();
+				return false;
+			}
+			windowDesc.winsys = WINDOWSYSTEM_SDL;
+			windowDesc.data1 = window;
+#if defined(__SWITCH2__)
+			// (after the launcher's GL)
+			nx2GpuReleaseForDrako3d();
+#endif
+			ctx = new Deko3DGraphicsContext();
 #endif
 		} else {
 			// Use a local copy of mode: this flag combination is Vulkan-specific, and if we fall back to
@@ -2412,7 +2453,15 @@ int main(int argc, char *argv[]) {
 			VulkanContext *vkctx = (VulkanContext *)vkgfxctx->GetAPIContext();
 			vkctx->SetCbGetDrawSize([window]() {
 				int w=1,h=1;
+#if PPSSPP_PLATFORM(SWITCH)
+				u32 width = 1, height = 1;
+				if (R_SUCCEEDED(nwindowGetDimensions(nwindowGetDefault(), &width, &height))) {
+					w = (int)width;
+					h = (int)height;
+				}
+#else
 				SDL_GetWindowSizeInPixels(window, &w, &h);
+#endif
 				return VkExtent2D {(uint32_t)w, (uint32_t)h};
 			});
 		}

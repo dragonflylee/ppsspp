@@ -11,7 +11,7 @@
 #include "ext/xxhash.h"
 
 // Rewrites the whole file rather than appending: content URIs can't be opened with "ab".
-static bool AppendShaderCacheChecksum(const Path &filename) {
+bool AppendShaderCacheChecksum(const Path &filename) {
 	std::string data;
 	if (!File::ReadBinaryFileToString(filename, &data)) {
 		return false;

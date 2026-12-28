@@ -376,6 +376,11 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
 	case GPUBackend::OPENGL:
 		coreParam.gpuCore = GPUCORE_GLES;
 		break;
+#if PPSSPP_PLATFORM(SWITCH)
+	case GPUBackend::DEKO3D:
+		coreParam.gpuCore = GPUCORE_DEKO3D;
+		break;
+#endif
 #if !PPSSPP_PLATFORM(UWP)
 	case GPUBackend::VULKAN:
 		coreParam.gpuCore = GPUCORE_VULKAN;

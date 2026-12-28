@@ -86,8 +86,12 @@ std::string GPUBackendToString(GPUBackend backend) {
 		return "DIRECT3D11";
 	case GPUBackend::VULKAN:
 		return "VULKAN";
+	case GPUBackend::ZINK:
+		return "ZINK";
 	case GPUBackend::METAL:
 		return "METAL";
+	case GPUBackend::DEKO3D:
+		return "DEKO3D";
 	}
 	// Intentionally not a default so we get a warning.
 	return "INVALID";
@@ -100,8 +104,12 @@ GPUBackend GPUBackendFromString(std::string_view backend) {
 		return GPUBackend::DIRECT3D11;
 	if (equalsNoCase(backend, "VULKAN") || backend == "3")
 		return GPUBackend::VULKAN;
+	if (equalsNoCase(backend, "ZINK") || backend == "5")
+		return GPUBackend::ZINK;
 	if (equalsNoCase(backend, "METAL") || backend == "4")
 		return GPUBackend::METAL;
+	if (equalsNoCase(backend, "DEKO3D") || backend == "6")
+		return GPUBackend::DEKO3D;
 	return GPUBackend::OPENGL;
 }
 
@@ -768,7 +776,7 @@ bool Config::IsBackendEnabled(GPUBackend backend) {
 	if (backend != GPUBackend::DIRECT3D11)
 		return false;
 #elif PPSSPP_PLATFORM(SWITCH)
-	if (backend != GPUBackend::OPENGL)
+	if (backend != GPUBackend::OPENGL && backend != GPUBackend::VULKAN && backend != GPUBackend::DEKO3D)
 		return false;
 #elif PPSSPP_PLATFORM(WINDOWS)
 	if (backend == GPUBackend::DIRECT3D11 && !IsVistaOrHigher())

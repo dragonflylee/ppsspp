@@ -47,7 +47,7 @@ typedef signed __int64 s64;
 #define Waitable _Waitable
 #define ThreadContext _ThreadContext
 #define BreakReason _BreakReason
-#ifdef __SWITCH2__
+#if defined(__SWITCH2__) && defined(__LIBRETRO__)
 // libounce's dlfcn needs newlib's <elf.h>, whose names are ours too (Core/ELF/PSPElfTypes.h)
 #define Elf32_Addr _nx_Elf32_Addr
 #define Elf32_Half _nx_Elf32_Half
@@ -267,8 +267,6 @@ typedef signed __int64 s64;
 #ifndef s64
 #define s64 _s64
 #endif // _s64
-
-#undef BIT // Conflicting declarations for Arm64Emitter
 
 typedef unsigned char   u_char;
 typedef unsigned short  u_short;

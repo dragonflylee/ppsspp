@@ -189,3 +189,5 @@ FILE *BeginShaderCacheSave(const Path &filename, Path *tempFilename);
 bool FinishShaderCacheSave(FILE *f, bool ok, const Path &tempFilename, const Path &filename);
 // False if the file or its checksum is missing, or the checksum doesn't match.
 bool VerifyShaderCacheChecksum(const Path &filename);
+// Appends the checksum, rewriting the whole file (see FinishShaderCacheSave).
+bool AppendShaderCacheChecksum(const Path &filename);
